@@ -1,0 +1,42 @@
+#pragma once
+#include <Arduino.h>
+#include <time.h>
+#include "config.h"
+
+struct HourPoint {
+    time_t dt;
+    float  temp;
+};
+
+struct DayPoint {
+    time_t dt;          // lokale Mitternacht als Unix-Zeit
+    float  tmin, tmax;
+    char   icon[4];     // "01d"
+};
+
+/**
+ * Alles, was das Layout braucht — bewusst dieselben Felder wie der
+ * WeatherSnapshot der Python-Version, damit der Renderer eins zu eins passt.
+ */
+struct WeatherData {
+    time_t current_dt;
+    float  temp;
+    float  feels_like;
+    int    humidity;        // %
+    float  wind;            // m/s
+    float  uvi;
+    int    pressure;        // hPa
+    int    visibility_m;
+    char   icon[4];
+    time_t sunrise, sunset;
+    int    aqi;             // 1 = sehr gut .. 5 = sehr schlecht, 0 = unbekannt
+    long   tz_offset_s;
+
+    HourPoint hourly[CHART_POINTS];
+    uint8_t   hourly_n;
+    DayPoint  daily[7];
+    uint8_t   daily_n;
+};
+
+/** Holt Vorhersage und Luftqualitaet von Open-Meteo. Braucht ein aktives WLAN. */
+bool weather_fetch(WeatherData& out);

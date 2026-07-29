@@ -1,0 +1,6 @@
+.pio/
+.vscode/
+src/config.h
+preview.png
+__pycache__/
+handoff/
