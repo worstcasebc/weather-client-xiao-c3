@@ -9,6 +9,11 @@ Layout, Icons und Datenpunkte sind unverändert. Neu ist, dass ausschließlich
 die sechs echten Panelfarben (Weiß, Schwarz, Rot, Gelb, Grün, Blau) verwendet
 werden — es wird nirgends gedithert.
 
+> **Alles Einstellbare steht in [`src/config.h`](src/config.h)** — WLAN,
+> Standort, Pinbelegung, Schlafzeit. Die Datei ist nicht im Repo und muss
+> einmalig aus `src/config.example.h` kopiert werden. Details in
+> [Abschnitt 2](#2-konfiguration--srcconfigh).
+
 ---
 
 ## 1. Verdrahtung
@@ -71,11 +76,49 @@ BCM 24 (BUSY) — falls du lieber dort abgreifst.
 
 ---
 
-## 2. Einrichten und Flashen
+## 2. Konfiguration — `src/config.h`
+
+Sämtliche Einstellungen des Projekts stecken in dieser einen Datei. Sie ist
+bewusst **nicht** im Repo, weil dort dein WLAN-Passwort landet, und wird
+einmalig aus der Vorlage erzeugt:
+
+```bash
+cp src/config.example.h src/config.h
+```
+
+Ohne diesen Schritt schlägt schon die Übersetzung fehl — `config.h` wird von
+fast jeder Quelldatei eingebunden.
+
+| Block | Konstanten | Wofür |
+|-------|-----------|-------|
+| WLAN | `WIFI_SSID`, `WIFI_PASSWORD`, `WIFI_TIMEOUT_MS` | Zugangsdaten. Nur 2,4 GHz — der C3 kann kein 5 GHz. |
+| Standort | `WX_LAT`, `WX_LON`, `LOCATION_NAME` | Koordinaten für Open-Meteo und die Überschrift. Kein API-Key nötig. |
+| Verdrahtung | `PIN_EPD_*`, `EPD_SPI_HZ` | GPIO-Nummern aus Abschnitt 1, SPI-Takt. |
+| Display | `EPD_WIDTH`, `EPD_HEIGHT`, `EPD_BAND_H` | Panelgröße und Bandhöhe des Renderers. |
+| Stundenchart | `CHART_POINTS`, `CHART_STEP_H` | 8 × 1 h, alternativ 8 × 3 h für 24 Stunden. |
+| Schlafzeiten | `SLEEP_SECONDS`, `ERROR_SLEEP_SECONDS` | Standard eine Stunde, bei Fehlern fünf Minuten. |
+| Debug | `DEBUG_STAY_AWAKE`, `SERIAL_READY_TIMEOUT_MS` | Siehe unten. |
+
+Anpassen musst du mindestens `WIFI_SSID`, `WIFI_PASSWORD`, `WX_LAT`, `WX_LON`
+und `LOCATION_NAME`. Alles andere hat brauchbare Vorgaben.
+
+**`DEBUG_STAY_AWAKE`** ist die Stellschraube für die Fehlersuche. Im Tiefschlaf
+schaltet der C3 sein USB-Peripheral ab, der COM-Port verschwindet und mit ihm
+das Log — genau dann, wenn man es bräuchte. Auf `1` gesetzt bleibt der Chip
+nach dem Durchlauf wach, der Monitor kann sich in Ruhe verbinden. Für den
+Normalbetrieb wieder auf `0`.
+
+> **Wenn du die Pinbelegung änderst, zieh es in `src/config.example.h` nach.**
+> Die echte `config.h` ist ignoriert; ohne das Nachziehen geht eine
+> Hardware-Korrektur beim nächsten Klonen verloren.
+
+---
+
+## 3. Einrichten und Flashen
 
 ```bash
 cd weather-client-xiao-c3
-cp src/config.example.h src/config.h     # WLAN und Standort eintragen
+cp src/config.example.h src/config.h     # siehe Abschnitt 2
 pio run -t upload
 pio device monitor
 ```
@@ -84,13 +127,14 @@ Der XIAO meldet sich über den nativen USB-Port; ein separater Serial-Adapter
 ist nicht nötig. Falls der Upload nicht startet: BOOT gedrückt halten, kurz
 RESET tippen, BOOT loslassen.
 
-In `src/config.h` stehen WLAN-Zugang, Koordinaten (`WX_LAT`/`WX_LON`),
-Ortsname, die Pins und die Schlafzeit (Standard: eine Stunde, bei Fehlern
-fünf Minuten).
+Der Upload läuft mit `--no-stub` (in `platformio.ini` gesetzt). Der
+Stub-Flasher stürzt auf der USB-Serial/JTAG-Bridge des C3 reproduzierbar ab
+(`Invalid head of packet`, `Guru Meditation Error`); ohne ihn ist der Upload
+etwas langsamer, aber zuverlässig.
 
 ---
 
-## 3. Vorschau am PC
+## 4. Vorschau am PC
 
 Bevor du flashst, kannst du das fertige Bild als PNG erzeugen. Das Werkzeug
 benutzt dieselben Koordinaten, dieselben u8g2-Schriften (echte Glyphen, kein
@@ -107,7 +151,7 @@ lokal vorliegt. Benötigt Pillow.
 
 ---
 
-## 4. Icons
+## 5. Icons
 
 Die Icons stammen unverändert aus `../weather-server-rpi/assets/icons` und
 liegen als 4‑bpp-Bitmaps im Flash (≈145 KiB). Neu erzeugen:
@@ -129,7 +173,7 @@ erreichen kann (`01d/n`, `02d/n`, `03d`, `04d`, `09d`, `10d/n`, `11d`, `13d`,
 
 ---
 
-## 5. Wie es intern läuft
+## 6. Wie es intern läuft
 
 ```
 Aufwachen → WLAN → Open-Meteo (Vorhersage + Luftqualität) → WLAN aus
@@ -157,7 +201,7 @@ den laufenden 0x10-Datenstrom des Panels.
 
 ---
 
-## 6. Unterschiede zur Server-Version
+## 7. Unterschiede zur Server-Version
 
 * Kein Dithering mehr. Grau gibt es auf dem Panel nicht, deshalb sind die
   Hilfslinien des Charts blau gepunktet statt hellgrau.
