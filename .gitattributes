@@ -1,0 +1,43 @@
+# Zeilenenden vereinheitlichen.
+#
+# Im Repo liegt alles als LF, und zwar auch beim Auschecken unter Windows.
+# Das haelt die Arbeitskopie identisch zum Blob, unterdrueckt die
+# "LF will be replaced by CRLF"-Warnungen und verhindert Diff-Rauschen,
+# sobald jemand unter Linux oder macOS am selben Repo arbeitet.
+#
+# PlatformIO, der Compiler und die Python-Werkzeuge kommen alle mit LF
+# zurecht; Visual Studio Code ebenfalls.
+* text=auto eol=lf
+
+# ---------------------------------------------------------------------------
+#  Text — explizit, damit die Heuristik von text=auto hier nicht raten muss
+# ---------------------------------------------------------------------------
+*.c              text
+*.cpp            text
+*.h              text
+*.py             text
+*.md             text
+*.ini            text
+*.json           text
+*.csv            text
+.gitignore       text
+.gitattributes   text
+
+# ---------------------------------------------------------------------------
+#  Binaer — nie konvertieren, nie als Text diffen
+# ---------------------------------------------------------------------------
+*.png            binary
+*.jpg            binary
+*.jpeg           binary
+*.bmp            binary
+*.bin            binary
+*.elf            binary
+*.ttf            binary
+
+# ---------------------------------------------------------------------------
+#  Generiert: die Icon-Tabelle entsteht aus tools/convert_icons.py. Mit ~9400
+#  Zeilen Hex-Daten uebertoent sie auf GitHub jeden Review-Diff, deshalb wird
+#  sie dort eingeklappt. Kein "-diff": ein echter Textdiff bleibt lokal
+#  moeglich, falls der Generator sich einmal aendert.
+# ---------------------------------------------------------------------------
+src/icons_data.cpp  linguist-generated=true
