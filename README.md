@@ -1,18 +1,21 @@
 # Wetteranzeige — Seeed XIAO ESP32C3 + Waveshare 7.3" e‑Paper HAT (E)
 
-Standalone-Nachfolger des bisherigen Zweiteilers aus ESP‑WROOM‑32-Client und
-Raspberry-Pi-Renderserver. Der XIAO ESP32C3 holt die Daten jetzt selbst von
-Open-Meteo, baut das Bild an Bord auf und schiebt es ins Panel. Der Server
-(`weather-server-rpi/`) wird nicht mehr gebraucht.
+Der XIAO ESP32C3 holt die Daten selbst von
+Open-Meteo, baut das Bild an Bord auf und schiebt es ins Panel.
 
-Layout, Icons und Datenpunkte sind unverändert. Neu ist, dass ausschließlich
-die sechs echten Panelfarben (Weiß, Schwarz, Rot, Gelb, Grün, Blau) verwendet
-werden — es wird nirgends gedithert.
+Ausschließlich die sechs echten Panelfarben (Weiß, Schwarz, Rot, Gelb, Grün, Blau) 
+werden verwendet, es wird nirgends gedithert.
 
 > **Alles Einstellbare steht in [`src/config.h`](src/config.h)** — WLAN,
 > Standort, Pinbelegung, Schlafzeit. Die Datei ist nicht im Repo und muss
 > einmalig aus `src/config.example.h` kopiert werden. Details in
 > [Abschnitt 2](#2-konfiguration--srcconfigh).
+
+---
+
+## 0. Screen
+
+![Screenshot](/documentation/IMG_1109.jpeg)
 
 ---
 
@@ -79,7 +82,7 @@ BCM 24 (BUSY) — falls du lieber dort abgreifst.
 ## 2. Konfiguration — `src/config.h`
 
 Sämtliche Einstellungen des Projekts stecken in dieser einen Datei. Sie ist
-bewusst **nicht** im Repo, weil dort dein WLAN-Passwort landet, und wird
+bewusst **nicht** im Repo, aufgrund des WLAN-Passworts, und wird
 einmalig aus der Vorlage erzeugt:
 
 ```bash
@@ -201,17 +204,8 @@ den laufenden 0x10-Datenstrom des Panels.
 
 ---
 
-## 7. Unterschiede zur Server-Version
+## 7. Feature-Backlog
 
-* Kein Dithering mehr. Grau gibt es auf dem Panel nicht, deshalb sind die
-  Hilfslinien des Charts blau gepunktet statt hellgrau.
-* Die Tageshöchst- und -tiefstwerte in der Wochenvorhersage stehen in Rot
-  bzw. Blau. Wer es wie vorher einfarbig will, ersetzt in `render.cpp` am Ende
-  von `draw_forecast()` `CL_RED` und `CL_BLUE` durch `CL_BLACK`.
-* Die Schriften sind u8g2-Bitmapfonts statt Noto/Arial, ausgesucht nach
-  Versalhöhe, damit die Textgrößen denen der Pillow-Version entsprechen.
-* Das Stundenchart zeigt wie bisher acht aufeinanderfolgende Stunden. Über
-  `CHART_STEP_H` in `config.h` lässt sich auf 3‑Stunden-Schritte (also 24 h)
-  umstellen.
-* Die Zeitzone kommt aus der API (`utc_offset_seconds`), es wird kein NTP und
-  keine TZ-Datenbank gebraucht.
+1. I18n: Translate the interface into Englisch, French, Russian and set the language by /src/config.h
+2. Moon: Display the current moon-phase and show #days until next full-moon
+3. last-update: Display time of last update
