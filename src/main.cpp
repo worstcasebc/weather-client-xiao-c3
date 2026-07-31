@@ -9,6 +9,7 @@
 #include <esp_sleep.h>
 
 #include "EPD_7in3e.h"
+#include "battery.h"
 #include "config.h"
 #include "render.h"
 #include "weather.h"
@@ -40,10 +41,20 @@ void setup() {
     delay(200);
     Serial.println("\n[main] Aufwachen");
 
+    // Zuerst messen: sobald der Sender laeuft oder das Panel refresht, bricht
+    // die Zellspannung ein und der Ladestand saehe schlechter aus als er ist.
+    BatteryState batt;
+    batt.valid = false;
+#if SHOW_BATTERY
+    battery_read(batt);
+#endif
+
     if (!wifi_connect()) {
         wifi_shutdown();
         deep_sleep(ERROR_SLEEP_SECONDS, "WLAN fehlgeschlagen");
     }
+
+    wifi_sync_time();                // best effort, siehe unten
 
     WeatherData wx;
     const bool ok = weather_fetch(wx);
@@ -51,6 +62,15 @@ void setup() {
     if (!ok) {
         deep_sleep(ERROR_SLEEP_SECONDS, "Abruf fehlgeschlagen");
     }
+
+    // Zeitpunkt der Aktualisierung fuer die Kopfzeile. Ohne gestellte Uhr
+    // bleibt der Zeitstempel der Wetterdaten — der liegt auf dem 15-Minuten-
+    // Raster von Open-Meteo und ist damit bis zu eine Viertelstunde alt.
+    const time_t now = time(nullptr);
+    wx.updated_at = (now >= TIME_PLAUSIBLE_FROM) ? now : wx.current_dt;
+
+    wx.battery_pct   = batt.percent;
+    wx.battery_valid = batt.valid;
 
     EPD_7IN3E_InitPins(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY,
                        PIN_EPD_SCK, PIN_EPD_MOSI, EPD_SPI_HZ);

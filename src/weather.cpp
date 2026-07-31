@@ -108,8 +108,8 @@ bool weather_fetch(WeatherData& out) {
              "weather_code,wind_speed_10m,surface_pressure,cloud_cover,is_day"
              "&hourly=temperature_2m,visibility,uv_index"
              "&daily=temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset"
-             "&forecast_days=7&forecast_hours=%d",
-             (double)WX_LAT, (double)WX_LON, FORECAST_HOURS);
+             "&forecast_days=%d&forecast_hours=%d",
+             (double)WX_LAT, (double)WX_LON, FORECAST_DAYS, FORECAST_HOURS);
 
     JsonDocument doc;
     if (!http_get_json(url, doc)) return false;
@@ -159,7 +159,7 @@ bool weather_fetch(WeatherData& out) {
     JsonArray d_min  = doc["daily"]["temperature_2m_min"];
     JsonArray d_code = doc["daily"]["weather_code"];
 
-    for (size_t i = 0; i < d_time.size() && out.daily_n < 7; i++) {
+    for (size_t i = 0; i < d_time.size() && out.daily_n < FORECAST_DAYS; i++) {
         DayPoint& d = out.daily[out.daily_n];
         d.dt   = (time_t)(d_time[i].as<uint32_t>());
         d.tmax = d_max[i] | 0.0f;

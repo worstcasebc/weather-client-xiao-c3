@@ -21,6 +21,27 @@ bool wifi_connect(void) {
     return true;
 }
 
+bool wifi_sync_time(void) {
+    // UTC — die Zeitzone des Standorts liefert Open-Meteo im Wetterabruf mit,
+    // der Renderer rechnet damit selbst um.
+    configTime(0, 0, NTP_SERVER);
+
+    const uint32_t start = millis();
+    while (time(nullptr) < TIME_PLAUSIBLE_FROM) {
+        if (millis() - start > NTP_TIMEOUT_MS) {
+            Serial.println("[ntp] Timeout, Uhr bleibt ungestellt");
+            return false;
+        }
+        delay(50);
+    }
+
+    // Beim zweiten und jedem weiteren Aufwachen laeuft die RTC schon richtig;
+    // die Schleife oben bricht dann sofort ab, waehrend SNTP im Hintergrund
+    // nachzieht. Der Versatz ueber eine Stunde Tiefschlaf liegt bei Sekunden.
+    Serial.printf("[ntp] Uhr steht auf %lu\n", (unsigned long)time(nullptr));
+    return true;
+}
+
 void wifi_shutdown(void) {
     WiFi.disconnect(true, true);
     WiFi.mode(WIFI_OFF);

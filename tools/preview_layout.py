@@ -54,12 +54,71 @@ F_UNIT     = "u8g2_font_helvR08_te"
 F_AXIS     = "u8g2_font_helvR08_te"
 F_WDAY     = "u8g2_font_helvB12_te"
 F_MINMAX   = "u8g2_font_helvB10_te"
+F_META     = "u8g2_font_helvR12_te"
 
-DE_WEEKDAY = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag",
-              "Samstag", "Sonntag"]
-DE_WEEKDAY_SHORT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
-DE_MONTH = ["Januar", "Februar", "März", "April", "Mai", "Juni",
-            "Juli", "August", "September", "Oktober", "November", "Dezember"]
+# Muss mit src/lang.h uebereinstimmen — dort steht dieselbe Tabelle fuer die
+# Firmware. Russisch fehlt, weil die helv*-Fonts kein Kyrillisch mitbringen.
+LANGS = {
+    "LANG_DE": {
+        "weekday": ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag",
+                    "Samstag", "Sonntag"],
+        "weekday_short": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+        "month": ["Januar", "Februar", "März", "April", "Mai", "Juni",
+                  "Juli", "August", "September", "Oktober", "November", "Dezember"],
+        "date_fmt": "{wd}, {d}. {mon}",
+        "day_first": None,
+        "feels_fmt": "Gefühlt {v}°",
+        "grid_label": ["Aufgang", "Untergang", "Wind", "Luftfeuchte",
+                       "Druck", "UV-Index", "Sicht", "Luftqualität"],
+        "aqi": ["-", "Sehr gut", "Gut", "Mäßig", "Schlecht", "Sehr schlecht"],
+        "moon_waxing": "Zunehmend", "moon_waning": "Abnehmend",
+        "moon_state_fmt": "{s} · {p} %",
+        "moon_full": "Vollmond", "moon_new": "Neumond",
+        "unit_day": "Tag", "unit_days": "Tage", "today": "heute",
+    },
+    "LANG_EN": {
+        "weekday": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                    "Saturday", "Sunday"],
+        "weekday_short": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        "month": ["January", "February", "March", "April", "May", "June",
+                  "July", "August", "September", "October", "November", "December"],
+        "date_fmt": "{wd}, {d} {mon}",
+        "day_first": None,
+        "feels_fmt": "Feels like {v}°",
+        "grid_label": ["Sunrise", "Sunset", "Wind", "Humidity",
+                       "Pressure", "UV index", "Visibility", "Air quality"],
+        "aqi": ["-", "Very good", "Good", "Moderate", "Poor", "Very poor"],
+        "moon_waxing": "Waxing", "moon_waning": "Waning",
+        "moon_state_fmt": "{s} · {p} %",
+        "moon_full": "Full moon", "moon_new": "New moon",
+        "unit_day": "day", "unit_days": "days", "today": "today",
+    },
+    "LANG_FR": {
+        "weekday": ["lundi", "mardi", "mercredi", "jeudi", "vendredi",
+                    "samedi", "dimanche"],
+        "weekday_short": ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"],
+        "month": ["janvier", "février", "mars", "avril", "mai", "juin",
+                  "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+        "date_fmt": "{wd} {d} {mon}",
+        "day_first": "1er",
+        "feels_fmt": "Ressenti {v}°",
+        "grid_label": ["Lever", "Coucher", "Vent", "Humidité",
+                       "Pression", "Indice UV", "Visibilité", "Qualité de l'air"],
+        "aqi": ["-", "Très bon", "Bon", "Moyen", "Mauvais", "Très mauvais"],
+        "moon_waxing": "Croissante", "moon_waning": "Décroissante",
+        "moon_state_fmt": "{s} · {p} %",
+        "moon_full": "Pleine lune", "moon_new": "Nouvelle lune",
+        "unit_day": "jour", "unit_days": "jours", "today": "auj.",
+    },
+}
+
+# Geometrie, spiegelt die Konstanten in render.cpp.
+TITLE_CAP_TOP = 16
+MARGIN        = 20
+FC_Y0, FC_Y1  = 375, 475
+FC_GAP        = 8
+MOON_W, MOON_GAP = 208, 16
+MOON_X0       = W - MARGIN - MOON_W
 
 AL, AM, AR = 0, 1, 2
 
@@ -77,12 +136,26 @@ def read_config() -> dict:
         m = re.search(r'#define\s+' + name + r'\s+"([^"]*)"', txt)
         return m.group(1) if m else default
 
+    def symbol(name, default):
+        m = re.search(r'#define\s+' + name + r'\s+(\w+)', txt)
+        return m.group(1) if m else default
+
+    lang = symbol("UI_LANG", "LANG_DE")
+    if lang not in LANGS:
+        raise SystemExit(f"UI_LANG={lang} kennt preview_layout.py nicht "
+                         f"(bekannt: {', '.join(LANGS)})")
+
     return {
         "lat":   num("WX_LAT", 50.30),
         "lon":   num("WX_LON", 8.27),
         "name":  string("LOCATION_NAME", "Bad Camberg"),
         "points": int(num("CHART_POINTS", 8)),
         "step":   int(num("CHART_STEP_H", 1)),
+        "lang":   lang,
+        "days":   int(num("FORECAST_DAYS", 5)),
+        "moon":   int(num("SHOW_MOON", 1)),
+        "updated": int(num("SHOW_UPDATED", 1)),
+        "battery": int(num("SHOW_BATTERY", 1)),
     }
 
 
@@ -156,6 +229,31 @@ class Canvas:
         self._circle_helper(x + w - r - 1, y + h - r - 1, r, 0x4, c)
         self._circle_helper(x + r, y + h - r - 1, r, 0x8, c)
 
+    def circle(self, x0, y0, r, c):
+        """Wie Adafruit_GFX::drawCircle — inklusive der vier Scheitelpunkte."""
+        f, ddF_x, ddF_y, x, y = 1 - r, 1, -2 * r, 0, r
+        self.put(x0, y0 + r, c); self.put(x0, y0 - r, c)
+        self.put(x0 + r, y0, c); self.put(x0 - r, y0, c)
+        while x < y:
+            if f >= 0:
+                y -= 1
+                ddF_y += 2
+                f += ddF_y
+            x += 1
+            ddF_x += 2
+            f += ddF_x
+            for sx, sy in ((x, y), (-x, y), (x, -y), (-x, -y),
+                           (y, x), (-y, x), (y, -x), (-y, -x)):
+                self.put(x0 + sx, y0 + sy, c)
+
+    def rect(self, x, y, w, h, c):
+        self.hline(x, y, w, c); self.hline(x, y + h - 1, w, c)
+        self.vline(x, y, h, c); self.vline(x + w - 1, y, h, c)
+
+    def fill_rect(self, x, y, w, h, c):
+        for dy in range(h):
+            self.hline(x, y + dy, w, c)
+
     def fill_circle(self, cx, cy, r, c):
         for dy in range(-r, r + 1):
             for dx in range(-r, r + 1):
@@ -201,6 +299,62 @@ class Text:
     def width(self, s, font_name):
         return utf8_width(self.repo.get(font_name), s)
 
+    def cap_top_on_baseline(self, ref_font, ref_cap_top, font_name):
+        """Oberkante der Versalien fuer eine gemeinsame Grundlinie mit ref_font."""
+        baseline = ref_cap_top + self.repo.get(ref_font).ascent_A
+        return baseline - self.repo.get(font_name).ascent_A
+
+
+# ================================================================ Mondphase
+# Spiegelt src/moon.cpp — gekuerzte Reihen nach Meeus, Kapitel 25 und 47.
+
+SYNODIC = 29.530588853
+
+
+def _elongation(jd: float) -> float:
+    d = jd - 2451545.0
+    ms = math.radians(357.5291 + 0.98560028 * d)
+    ls = 280.4665 + 0.98564736 * d
+    mm = math.radians(134.9634 + 13.06499295 * d)
+    lm = 218.3165 + 13.17639648 * d
+    dm = math.radians(297.8502 + 12.19074912 * d)
+
+    lam_s = ls + 1.9146 * math.sin(ms) + 0.0200 * math.sin(2 * ms)
+    lam_m = (lm
+             + 6.289 * math.sin(mm)
+             - 1.274 * math.sin(2 * dm - mm)
+             + 0.658 * math.sin(2 * dm)
+             - 0.186 * math.sin(ms)
+             - 0.059 * math.sin(2 * mm - 2 * dm)
+             - 0.057 * math.sin(mm - 2 * dm + ms)
+             + 0.053 * math.sin(mm + 2 * dm)
+             + 0.046 * math.sin(2 * dm - ms)
+             + 0.041 * math.sin(mm - ms)
+             - 0.035 * math.sin(dm)
+             - 0.031 * math.sin(mm + ms))
+    return (lam_m - lam_s) % 360.0
+
+
+def _days_until(jd: float, target: float) -> float:
+    rate = 360.0 / SYNODIC
+    dt = ((target - _elongation(jd)) % 360.0) / rate
+    for _ in range(3):
+        diff = ((target - _elongation(jd + dt) + 540.0) % 360.0) - 180.0
+        dt += diff / rate
+    return max(0.0, dt)
+
+
+def moon_phase(ts: float) -> dict:
+    jd = ts / 86400.0 + 2440587.5
+    e = _elongation(jd)
+    return {
+        "elongation": e,
+        "illumination": (1.0 - math.cos(math.radians(e))) * 0.5,
+        "waxing": e < 180.0,
+        "days_to_full": _days_until(jd, 180.0),
+        "days_to_new": _days_until(jd, 0.0),
+    }
+
 
 # ================================================================ Wetterdaten
 
@@ -232,6 +386,7 @@ def demo_weather(cfg) -> dict:
     return {
         "tz": tz,
         "current_dt": base,
+        "updated": base + 8 * 60,      # Bild ist juenger als die Messwerte
         "temp": -12.4, "feels": -18.6,
         "humidity": 100, "wind": 18.7, "pressure": 1043,
         "icon": "13n", "uvi": 10.5, "visibility": 4700,
@@ -242,7 +397,7 @@ def demo_weather(cfg) -> dict:
         "daily": [{"dt": base + i * 86400,
                    "tmax": -8 - i, "tmin": -21 - i,
                    "icon": ["13d", "11d", "09d", "50d", "04d", "02d", "01d"][i]}
-                  for i in range(7)],
+                  for i in range(cfg["days"])],
         "aqi": 5,
     }
 
@@ -263,7 +418,7 @@ def fetch_weather(cfg) -> dict:
                    "weather_code,wind_speed_10m,surface_pressure,cloud_cover,is_day",
         "hourly": "temperature_2m,visibility,uv_index",
         "daily": "temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset",
-        "forecast_days": 7, "forecast_hours": hours,
+        "forecast_days": cfg["days"], "forecast_hours": hours,
     })
     cur = j["current"]
     ht = j["hourly"]["time"]
@@ -280,7 +435,7 @@ def fetch_weather(cfg) -> dict:
     daily = [{"dt": d["time"][i], "tmax": d["temperature_2m_max"][i],
               "tmin": d["temperature_2m_min"][i],
               "icon": icon_code(d["weather_code"][i], 1)}
-             for i in range(min(7, len(d["time"])))]
+             for i in range(min(cfg["days"], len(d["time"])))]
 
     try:
         aq = _get("https://air-quality-api.open-meteo.com/v1/air-quality", {
@@ -303,6 +458,9 @@ def fetch_weather(cfg) -> dict:
         "visibility": int(j["hourly"]["visibility"][start] or 0),
         "sunrise": d["sunrise"][0], "sunset": d["sunset"][0],
         "hourly": hourly, "daily": daily, "aqi": aqi,
+        # Auf dem XIAO kommt der Wert aus der per NTP gestellten RTC, hier
+        # aus der PC-Uhr — beides ist der Moment des Bildaufbaus.
+        "updated": time.time(),
     }
 
 
@@ -319,38 +477,70 @@ def fmt_visibility(m):
     return ">10 km" if km >= 10 else f"{km:.1f} km"
 
 
-AQI_LABEL = {1: "Sehr gut", 2: "Gut", 3: "Mäßig", 4: "Schlecht", 5: "Sehr schlecht"}
-
-
 def render(wx, cfg, icons):
     c = Canvas()
     repo = FontRepo(FONTS_C)
     t = Text(c, repo)
     tz = wx["tz"]
+    lg = LANGS[cfg["lang"]]
 
     # ---------------- Header ----------------
-    t.draw(400, 16, cfg["name"], AM, F_TITLE, BLACK)
+    t.draw(400, TITLE_CAP_TOP, cfg["name"], AM, F_TITLE, BLACK)
     dt = local(wx["current_dt"], tz)
-    t.draw(400, 54, f"{DE_WEEKDAY[dt.weekday()]}, {dt.day}. {DE_MONTH[dt.month - 1]}",
+    day = lg["day_first"] if (dt.day == 1 and lg["day_first"]) else str(dt.day)
+    t.draw(400, 54,
+           lg["date_fmt"].format(wd=lg["weekday"][dt.weekday()], d=day,
+                                 mon=lg["month"][dt.month - 1]),
            AM, F_DATE, BLACK)
+
+    meta_top = t.cap_top_on_baseline(F_TITLE, TITLE_CAP_TOP, F_META)
+    left_edge, right_edge = MARGIN, W - MARGIN
+
+    if cfg["updated"]:
+        left_edge = t.draw(MARGIN, meta_top,
+                           local(wx["updated"], tz).strftime("%H:%M"),
+                           AL, F_META, BLACK)
+
+    if cfg["battery"] and wx["battery"] is not None:
+        pct = wx["battery"]
+        s = f"{pct} %"
+        w_txt, ascent = t.width(s, F_META), repo.get(F_META).ascent_A
+        body_w, body_h, nub_w, nub_h, gap = 26, 13, 3, 5, 6
+        x0 = W - MARGIN - w_txt - gap - nub_w - body_w
+        y0 = meta_top + (ascent - body_h) // 2
+        c.rect(x0, y0, body_w, body_h, BLACK)
+        c.fill_rect(x0 + body_w, y0 + (body_h - nub_h) // 2, nub_w, nub_h, BLACK)
+        fill = ((body_w - 4) * pct + 50) // 100
+        if fill > 0:
+            col = GREEN if pct > 40 else (YELLOW if pct >= 15 else RED)
+            c.fill_rect(x0 + 2, y0 + 2, fill, body_h - 4, col)
+        t.draw(W - MARGIN, meta_top, s, AR, F_META, BLACK)
+        right_edge = x0
+
+    half = t.width(cfg["name"], F_TITLE) // 2
+    if left_edge + 8 > 400 - half:
+        print("  Warnung: LOCATION_NAME ueberlappt die Kopfzeile links")
+    if 400 + half + 8 > right_edge:
+        print("  Warnung: LOCATION_NAME ueberlappt die Kopfzeile rechts")
 
     # ---------------- Today, linke Haelfte ----------------
     c.icon(*icons(wx["icon"], 150), 20, 92)
     text_x = 20 + 150 + 12
     temp_right = t.draw(text_x, 106, f"{round(wx['temp'])}", AL, F_TEMP, BLACK)
     t.draw(temp_right + 4, 105, "°C", AL, F_TEMPUNIT, BLACK)
-    t.draw(text_x, 208, f"Gefühlt {round(wx['feels'])}°", AL, F_FEELS, BLACK)
+    t.draw(text_x, 208, lg["feels_fmt"].format(v=round(wx["feels"])), AL, F_FEELS, BLACK)
 
     # ---------------- Today, Datenraster ----------------
+    gl = lg["grid_label"]
     points = [
-        ("sunrise",    "Aufgang",     local(wx["sunrise"], tz).strftime("%H:%M"), ""),
-        ("sunset",     "Untergang",   local(wx["sunset"], tz).strftime("%H:%M"), ""),
-        ("wind",       "Wind",        f"{wx['wind']:.1f}", "m/s"),
-        ("humidity",   "Luftfeuchte", f"{wx['humidity']}", "%"),
-        ("pressure",   "Druck",       f"{wx['pressure']}", "hPa"),
-        ("uvi",        "UV-Index",    f"{wx['uvi']:.1f}", ""),
-        ("visibility", "Sicht",       fmt_visibility(wx["visibility"]), ""),
-        ("aqi",        "Luftqualität", AQI_LABEL.get(wx["aqi"], "-"), ""),
+        ("sunrise",    gl[0], local(wx["sunrise"], tz).strftime("%H:%M"), ""),
+        ("sunset",     gl[1], local(wx["sunset"], tz).strftime("%H:%M"), ""),
+        ("wind",       gl[2], f"{wx['wind']:.1f}", "m/s"),
+        ("humidity",   gl[3], f"{wx['humidity']}", "%"),
+        ("pressure",   gl[4], f"{wx['pressure']}", "hPa"),
+        ("uvi",        gl[5], f"{wx['uvi']:.1f}", ""),
+        ("visibility", gl[6], fmt_visibility(wx["visibility"]), ""),
+        ("aqi",        gl[7], lg["aqi"][wx["aqi"]] if 0 <= wx["aqi"] <= 5 else "-", ""),
     ]
     grid_x0, grid_y0, cell_w, cell_h, ic = 408, 90, 196, 40, 32
     for i, (icon, label, value, unit) in enumerate(points):
@@ -397,16 +587,17 @@ def render(wx, cfg, icons):
     # ---------------- Forecast ----------------
     days = wx["daily"]
     if days:
-        fy0, fy1, gap, ic = 375, 475, 8, 40
+        fy0, fy1, gap, ic = FC_Y0, FC_Y1, FC_GAP, 40
         n = len(days)
-        box_w = (W - 20 - 20 - gap * (n - 1)) // n
+        reserved = (MOON_W + MOON_GAP) if cfg["moon"] else 0
+        box_w = (W - 2 * MARGIN - reserved - gap * (n - 1)) // n
         box_h = fy1 - fy0
         for i, dy in enumerate(days):
-            bx = 20 + i * (box_w + gap)
+            bx = MARGIN + i * (box_w + gap)
             cx = bx + box_w // 2
             c.round_rect(bx, fy0, box_w + 1, box_h + 1, 8, BLACK)
             wd = local(dy["dt"], tz).weekday()
-            t.draw(cx, fy0 + 7, DE_WEEKDAY_SHORT[wd], AM, F_WDAY, BLACK)
+            t.draw(cx, fy0 + 7, lg["weekday_short"][wd], AM, F_WDAY, BLACK)
             c.icon(*icons(dy["icon"], ic), cx - ic // 2, fy0 + 28)
             smax, sep, smin = f"{round(dy['tmax'])}°", " / ", f"{round(dy['tmin'])}°"
             total = (t.width(smax, F_MINMAX) + t.width(sep, F_MINMAX)
@@ -415,6 +606,48 @@ def render(wx, cfg, icons):
             tx = t.draw(tx, fy0 + 83, smax, AL, F_MINMAX, RED)
             tx = t.draw(tx, fy0 + 83, sep, AL, F_MINMAX, BLACK)
             t.draw(tx, fy0 + 83, smin, AL, F_MINMAX, BLUE)
+
+    # ---------------- Mond ----------------
+    if cfg["moon"]:
+        m = moon_phase(wx["updated"])
+        c.round_rect(MOON_X0, FC_Y0, MOON_W + 1, FC_Y1 - FC_Y0 + 1, 8, BLACK)
+
+        r = 34
+        cx = MOON_X0 + 8 + r
+        cy = (FC_Y0 + FC_Y1) // 2
+        k = math.cos(math.radians(m["elongation"]))
+        for dy in range(-r, r + 1):
+            xrf = math.sqrt(r * r - dy * dy)
+            xr, xt = round(xrf), round(xrf * k)
+            for x in range(cx - xr, cx + xr + 1):
+                c.put(x, cy + dy, BLUE)
+            lx = (cx + xt) if m["waxing"] else (cx - xr)
+            for x in range(lx, lx + (xr - xt + 1)):
+                c.put(x, cy + dy, YELLOW)
+        c.circle(cx, cy, r, BLACK)
+
+        def days_text_right(xr, cap_top, value):
+            d = round(value)
+            if d == 0:
+                t.draw(xr, cap_top, lg["today"], AR, F_VALUE, BLACK)
+                return
+            unit = lg["unit_day"] if d == 1 else lg["unit_days"]
+            x0 = xr - (t.width(str(d), F_VALUE) + 3 + t.width(unit, F_UNIT))
+            right = t.draw(x0, cap_top, str(d), AL, F_VALUE, BLACK)
+            t.draw(right + 3, cap_top + 6, unit, AL, F_UNIT, BLACK)
+
+        xr = MOON_X0 + MOON_W - 8
+        t.draw(xr, 399,
+               lg["moon_state_fmt"].format(
+                   s=lg["moon_waxing"] if m["waxing"] else lg["moon_waning"],
+                   p=round(m["illumination"] * 100)),
+               AR, F_LABEL, BLACK)
+
+        full_first = m["days_to_full"] < m["days_to_new"]
+        t.draw(xr, 423, lg["moon_full"] if full_first else lg["moon_new"],
+               AR, F_LABEL, BLACK)
+        days_text_right(xr, 437,
+                        m["days_to_full"] if full_first else m["days_to_new"])
 
     return c
 
@@ -428,14 +661,26 @@ def main():
     ap.add_argument("--icons", default=ci.DEFAULT_SRC)
     ap.add_argument("--demo", action="store_true",
                     help="ohne Netz, mit Extremwerten (Minusgrade, lange Texte)")
+    ap.add_argument("--battery", type=int, default=None, metavar="PCT",
+                    help="Ladestand 0..100 fuer die Anzeige; -1 = kein Akku "
+                         "angeschlossen (Vorgabe: 100 mit --demo, sonst 76). "
+                         "Der PC hat keinen, der Wert ist reine Layoutpruefung.")
     args = ap.parse_args()
 
     cfg = read_config()
     print(f"Standort {cfg['name']} ({cfg['lat']}, {cfg['lon']}), "
-          f"Chart {cfg['points']}x{cfg['step']} h")
+          f"Chart {cfg['points']}x{cfg['step']} h, Sprache {cfg['lang']}, "
+          f"{cfg['days']} Tage" + (", mit Mond" if cfg["moon"] else ""))
 
     wx = demo_weather(cfg) if args.demo else fetch_weather(cfg)
-    print(f"  {wx['temp']:.1f} °C, Icon {wx['icon']}, {len(wx['daily'])} Tage")
+
+    # Auf dem XIAO kommt der Wert aus battery.cpp; hier ist er gesetzt, damit
+    # sich die Kopfzeile beurteilen laesst. 100 % ist der breiteste Text.
+    batt = args.battery if args.battery is not None else (100 if args.demo else 76)
+    wx["battery"] = None if batt < 0 else max(0, min(100, batt))
+
+    print(f"  {wx['temp']:.1f} °C, Icon {wx['icon']}, {len(wx['daily'])} Tage, "
+          f"Akku {wx['battery']}")
 
     cache = {}
 
